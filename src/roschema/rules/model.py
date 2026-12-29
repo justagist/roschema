@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from enum import Enum
 
@@ -154,9 +154,9 @@ class LintRule:
         rationale: Why it matters.
         default_severity: Severity when not overridden by config.
         check: Yields a :class:`LintHit` per violation in an interface.
-        check_cmake: Like ``check``, but also given the text of the package's
-            ``CMakeLists.txt``; not called for packages without one.
         example_flagged/example_preferred: Illustrative snippets for the docs.
+        check_cmake: Like ``check``, but also given the interface files listed in
+            the package's ``CMakeLists.txt``; not called when they are unknown.
     """
 
     id: str
@@ -165,6 +165,6 @@ class LintRule:
     rationale: str
     default_severity: Severity
     check: Callable[[InterfaceFile], list[LintHit]] | None = None
-    check_cmake: Callable[[InterfaceFile, str], list[LintHit]] | None = None
     example_flagged: str = ""
     example_preferred: str = ""
+    check_cmake: Callable[[InterfaceFile, Collection[str]], list[LintHit]] | None = None

@@ -299,7 +299,9 @@ Suppressed findings are counted in the summary but never fail the run.
 
 **Inline:** a trailing comment on the member line in the new version, e.g.
 `float64 theta  # roschema: ignore=RS003`. Separate several IDs with commas.
-This works for lint rules too.
+This works for lint rules too, except those about a whole file (RSL003, RSL020):
+turn the rule off in the package's `roschema.toml`, or skip the file with
+`--exclude`.
 
 **Allowlist:** an entry in `[check.allow]`, keyed by the finding's target:
 

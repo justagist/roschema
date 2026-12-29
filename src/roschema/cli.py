@@ -21,6 +21,7 @@ from .config import (
     ConfigError,
     finalize_findings,
     finalize_lint,
+    lint_severity,
     load_config,
 )
 from .deep import transitive_findings
@@ -37,7 +38,7 @@ from .discovery import (
 from .formatter import format_text
 from .freeze import build_lock
 from .ir import InterfaceFile
-from .loader import load_cmake, load_interfaces
+from .loader import load_cmake_listed, load_interfaces
 from .mcap_fs import McapTypeFS
 from .parser import ParseError
 from .report import (
@@ -543,12 +544,26 @@ def lint(
         config = load_config(res.vfs.root, res.packages, config_path)
         packages = apply_exclude(res.packages, exclude or [])
         interfaces = load_interfaces(res.vfs, packages)
-        cmake = load_cmake(res.vfs.root, packages)
+        cmake_rules = [rule for rule in all_lint_rules() if rule.check_cmake]
+        cmake_listed = load_cmake_listed(
+            res.vfs.root,
+            [
+                pkg
+                for pkg in packages
+                if any(
+                    lint_severity(r.id, pkg.name, r.default_severity.value, config, overrides)
+                    != "off"
+                    for r in cmake_rules
+                )
+            ],
+        )
     except (VfsError, ParseError, ConfigError) as exc:
         err_console.print(f"[red]error:[/red] {exc}")
         raise typer.Exit(code=2) from exc
 
-    findings = finalize_lint(lint_interfaces(interfaces, cmake=cmake), config, overrides)
+    findings = finalize_lint(
+        lint_interfaces(interfaces, cmake_listed=cmake_listed), config, overrides
+    )
     if fmt == "json":
         typer.echo(json.dumps(build_json(findings, advisories=False), indent=2))
     elif fmt == "github":

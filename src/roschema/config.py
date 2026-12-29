@@ -160,6 +160,20 @@ def finalize_findings(
     return out
 
 
+def lint_severity(
+    rule: str,
+    package: str,
+    default: str,
+    config: Config,
+    cli_rules: dict[str, str] | None = None,
+) -> str:
+    """Effective severity of a lint rule for a package (CLI > package > workspace > default)."""
+    severity = config.package_lint_rules.get(package, {}).get(
+        rule, config.lint_rules.get(rule, default)
+    )
+    return (cli_rules or {}).get(rule, severity)
+
+
 def finalize_lint(
     findings: list[Finding], config: Config, cli_rules: dict[str, str] | None = None
 ) -> list[Finding]:
@@ -170,11 +184,7 @@ def finalize_lint(
     """
     out: list[Finding] = []
     for finding in findings:
-        severity = config.package_lint_rules.get(finding.package, {}).get(
-            finding.rule, config.lint_rules.get(finding.rule, finding.severity)
-        )
-        if cli_rules is not None:
-            severity = cli_rules.get(finding.rule, severity)
+        severity = lint_severity(finding.rule, finding.package, finding.severity, config, cli_rules)
         if severity == "off":
             continue
         finding = replace(finding, severity=severity)

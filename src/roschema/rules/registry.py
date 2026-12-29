@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
+
 from ..differ import ChangeEvent, ChangeType
 from ..ir import InterfaceFile
 from .breaking import ALL_BREAKING_RULES
@@ -22,14 +24,15 @@ def all_lint_rules() -> tuple[LintRule, ...]:
 def lint_interfaces(
     interfaces: dict[str, InterfaceFile],
     rules: tuple[LintRule, ...] | None = None,
-    cmake: dict[str, str] | None = None,
+    cmake_listed: dict[str, Collection[str]] | None = None,
 ) -> list[Finding]:
     """Run lint rules over each interface, producing findings.
 
     Args:
         interfaces: Parsed interfaces keyed by ``package/kind/name``.
         rules: Lint rules to apply; defaults to :func:`all_lint_rules`.
-        cmake: Text of the owning package's ``CMakeLists.txt`` per interface key.
+        cmake_listed: Interface files listed in ``CMakeLists.txt``, per package; rules
+            that need them skip the packages left out.
 
     Returns:
         Findings in ``(interface, rule)`` order.
@@ -38,11 +41,11 @@ def lint_interfaces(
     findings: list[Finding] = []
     for key in sorted(interfaces):
         iface = interfaces[key]
-        cmake_text = (cmake or {}).get(key)
+        listed = (cmake_listed or {}).get(iface.package)
         for rule in active:
             hits = rule.check(iface) if rule.check else []
-            if rule.check_cmake and cmake_text is not None:
-                hits += rule.check_cmake(iface, cmake_text)
+            if rule.check_cmake and listed is not None:
+                hits += rule.check_cmake(iface, listed)
             for hit in hits:
                 findings.append(
                     Finding(

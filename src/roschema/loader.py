@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection, Iterable
 from pathlib import Path
 
+from .cmake import listed_interfaces
 from .discovery import DiscoveredPackage
 from .ir import InterfaceFile
 from .parser import parse_text
-from .vfs import VFS
+from .vfs import VFS, VfsError
 
 
 def load_interfaces(vfs: VFS, packages: tuple[DiscoveredPackage, ...]) -> dict[str, InterfaceFile]:
@@ -32,22 +34,33 @@ def load_interfaces(vfs: VFS, packages: tuple[DiscoveredPackage, ...]) -> dict[s
     return result
 
 
-def load_cmake(root: Path, packages: tuple[DiscoveredPackage, ...]) -> dict[str, str]:
-    """Read the ``CMakeLists.txt`` that belongs to each discovered interface.
+def load_cmake_listed(
+    root: Path, packages: Iterable[DiscoveredPackage]
+) -> dict[str, Collection[str]]:
+    """Read which interface files each package's ``CMakeLists.txt`` lists.
 
     Args:
         root: Directory the package paths are relative to.
         packages: Discovered packages whose build files to read.
 
     Returns:
-        Map of ``package/kind/name`` to the text of the owning package's
-        ``CMakeLists.txt``, without the packages that have none.
+        Map of package name to its listed interface files, without the packages
+        that have no ``CMakeLists.txt`` or whose list cannot be read from its text.
+
+    Raises:
+        VfsError: If a ``CMakeLists.txt`` exists but cannot be read.
     """
-    result: dict[str, str] = {}
+    result: dict[str, Collection[str]] = {}
     for pkg in packages:
         path = root / pkg.path / "CMakeLists.txt"
-        if path.is_file():
+        if not path.is_file():
+            continue
+        try:
             # CMake does not require UTF-8, and only ASCII names are looked up.
             text = path.read_text(encoding="utf-8", errors="replace")
-            result.update((ref.key, text) for ref in pkg.interfaces)
+        except OSError as exc:
+            raise VfsError(f"cannot read {path}: {exc}") from exc
+        listed = listed_interfaces(text)
+        if listed is not None:
+            result[pkg.name] = listed
     return result

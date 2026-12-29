@@ -418,7 +418,7 @@ bool accepted
 
 ### RSL020 -- Interface not listed in CMakeLists.txt
 
-An interface file is not mentioned in its package's `CMakeLists.txt`. This is a text search, not a CMake evaluation: a file listed only in a disabled `if()` branch is not flagged, and one listed only in an included `.cmake` file is flagged by mistake. Packages are skipped if they have no `CMakeLists.txt`, do not call `rosidl_generate_interfaces()` in it, use `file(GLOB ...)`, or build interface file names from variables.
+An interface file is not mentioned in its package's `CMakeLists.txt`. This is a text search, not a CMake evaluation: any mention outside a comment counts, even in a disabled `if()` branch or another command, and a file listed only in an included `.cmake` file is flagged by mistake. Packages are skipped if they have no `CMakeLists.txt`, do not call `rosidl_generate_interfaces()` in it, or compute interface file names, with `file(GLOB ...)` or from variables as in `msg/${name}.msg`.
 
 - Default severity: off
 
