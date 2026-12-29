@@ -375,7 +375,7 @@ of a step.
       "old": { "file": "my_msgs/msg/Pose.msg", "line": 1 },
       "new": { "file": "my_msgs/msg/Pose.msg", "line": 1 },
       "suppressed": false,
-      "help_uri": "https://github.com/justagist/roschema/blob/v0.6.0/docs/rules.md#rs003----field-type-changed"
+      "help_uri": "https://github.com/justagist/roschema/blob/v0.7.0/docs/rules.md#rs003----field-type-changed"
     }
   ],
   "summary": {
@@ -434,7 +434,7 @@ jobs:
       - uses: justagist/roschema/action@main
         with:
           against: origin/${{ github.base_ref }}
-          # version: "roschema==0.6.0"   # pin a release for reproducible results
+          # version: "roschema==0.7.0"   # pin a release for reproducible results
           # level: source
           # deep: "true"
           # warnings-as-errors: "true"
@@ -469,7 +469,7 @@ for `roschema-lint`, a `CMakeLists.txt`) is staged.
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/justagist/roschema
-    rev: v0.6.0
+    rev: v0.7.0
     hooks:
       - id: roschema-check   # staged changes against the last commit
       - id: roschema-lint
