@@ -182,3 +182,57 @@ def test_rsl006_checks_string_elements_independently(field_type, unbounded):
         _lint(f"{field_type} names # doc\n"), Config(lint_rules={"RSL006": "error"})
     )
     assert [(f.rule, f.severity) for f in findings] == ([("RSL006", "error")] if unbounded else [])
+
+
+_CMAKE = "rosidl_generate_interfaces(${PROJECT_NAME}\n%s\n)\n"
+
+
+@pytest.mark.parametrize(
+    "cmake,flagged",
+    [
+        (_CMAKE % '"msg/A.msg" "msg/B.msg"', []),
+        (_CMAKE % "msg/A.msg\nmsg/B.msg", []),
+        ('set(files "msg/A.msg" "msg/B.msg")\n' + _CMAKE % "${files}", []),
+        (_CMAKE % '"msg/A.msg"', ["B"]),
+        (_CMAKE % '"msg/A.msg"\n# "msg/B.msg"', ["B"]),
+        (_CMAKE % '"msg/A.msg"\n#[[\n"msg/B.msg"\n]]', ["B"]),
+        (_CMAKE % '"msg/A.msg" "srv/B.srv" "msg/BB.msg" "other_msg/B.msg"', ["B"]),
+        ('set(x "#") # "msg/A.msg"\n' + _CMAKE % '"msg/B.msg"', ["A"]),
+        ('message("#") ' + _CMAKE % '"msg/A.msg" "msg/B.msg"', []),
+        # Skipped: the file list cannot be read from the text.
+        ("file(GLOB files msg/*.msg)\n" + _CMAKE % "${files}", []),
+        (
+            "foreach(n A B)\nlist(APPEND files msg/${n}.msg)\nendforeach()\n" + _CMAKE % "${files}",
+            [],
+        ),
+        ("include(interfaces.cmake)\n", []),
+        (None, []),
+    ],
+)
+def test_rsl020_not_in_cmake(tmp_path, cmake, flagged):
+    pkg = write_package(tmp_path, "p", msgs={"A": "int32 a\n", "B": "int32 b\n"})
+    if cmake is not None:
+        (pkg / "CMakeLists.txt").write_text(cmake)
+    result = runner.invoke(
+        app, ["lint", str(tmp_path), "--rules", "RSL020=error", "--format", "json"]
+    )
+    assert result.exit_code == (1 if flagged else 0)
+    findings = json.loads(result.stdout)["findings"]
+    assert [(f["rule"], f["interface"]) for f in findings] == [
+        ("RSL020", f"p/msg/{name}") for name in flagged
+    ]
+
+
+def test_rsl020_off_by_default_and_reads_non_utf8_cmake(tmp_path):
+    pkg = write_package(tmp_path, "p", msgs={"A": "int32 a\n"})
+    (pkg / "CMakeLists.txt").write_bytes(b"# J\xfcrgen\nrosidl_generate_interfaces(p)\n")
+    assert runner.invoke(app, ["lint", str(tmp_path)]).exit_code == 0
+    assert runner.invoke(app, ["lint", str(tmp_path), "--rules", "RSL020=error"]).exit_code == 1
+
+
+def test_rsl020_uses_each_packages_own_cmake(tmp_path):
+    for name, listed in (("p", "msg/A.msg"), ("q", "msg/B.msg")):
+        pkg = write_package(tmp_path, name, msgs={"A": "int32 a\n"})
+        (pkg / "CMakeLists.txt").write_text(_CMAKE % listed)
+    result = runner.invoke(app, ["lint", str(tmp_path), "--rules", "RSL020", "--format", "json"])
+    assert [f["interface"] for f in json.loads(result.stdout)["findings"]] == ["q/msg/A"]

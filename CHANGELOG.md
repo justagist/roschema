@@ -3,6 +3,14 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/), and the
 project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- RSL020 (off by default) flags interface files that are not listed in the
+  package's `CMakeLists.txt` and are therefore not generated. The
+  `roschema-lint` pre-commit hook now also runs when a `CMakeLists.txt` is staged.
+
 ## [0.6.0] - 2026-11-04
 
 ### Changed

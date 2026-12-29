@@ -20,13 +20,16 @@ def all_lint_rules() -> tuple[LintRule, ...]:
 
 
 def lint_interfaces(
-    interfaces: dict[str, InterfaceFile], rules: tuple[LintRule, ...] | None = None
+    interfaces: dict[str, InterfaceFile],
+    rules: tuple[LintRule, ...] | None = None,
+    cmake: dict[str, str] | None = None,
 ) -> list[Finding]:
     """Run lint rules over each interface, producing findings.
 
     Args:
         interfaces: Parsed interfaces keyed by ``package/kind/name``.
         rules: Lint rules to apply; defaults to :func:`all_lint_rules`.
+        cmake: Text of the owning package's ``CMakeLists.txt`` per interface key.
 
     Returns:
         Findings in ``(interface, rule)`` order.
@@ -35,8 +38,12 @@ def lint_interfaces(
     findings: list[Finding] = []
     for key in sorted(interfaces):
         iface = interfaces[key]
+        cmake_text = (cmake or {}).get(key)
         for rule in active:
-            for hit in rule.check(iface):
+            hits = rule.check(iface) if rule.check else []
+            if rule.check_cmake and cmake_text is not None:
+                hits += rule.check_cmake(iface, cmake_text)
+            for hit in hits:
                 findings.append(
                     Finding(
                         rule=rule.id,

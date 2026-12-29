@@ -10,6 +10,7 @@ from .rsl004_missing_doc import RULE as RSL004
 from .rsl005_discouraged_types import RULE as RSL005
 from .rsl006_unbounded import RULE as RSL006
 from .rsl010_srv_shadow import RULE as RSL010
+from .rsl020_not_in_cmake import RULE as RSL020
 
 ALL_LINT_RULES: tuple[LintRule, ...] = (
     RSL001,
@@ -19,4 +20,5 @@ ALL_LINT_RULES: tuple[LintRule, ...] = (
     RSL005,
     RSL006,
     RSL010,
+    RSL020,
 )

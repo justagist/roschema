@@ -13,7 +13,8 @@
   description: Lint ROS 2 interface definitions.
   entry: roschema lint
   language: python
-  files: \.(msg|srv|action)$
+  # RSL020 also depends on the build file.
+  files: (\.(msg|srv|action)|(^|/)CMakeLists\.txt)$
   pass_filenames: false
 - id: roschema-fmt
   name: roschema fmt

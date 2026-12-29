@@ -196,8 +196,9 @@ roschema fmt  [TARGET] [--check] [--exclude GLOB]
 field names in snake_case (RSL001), constants in UPPER_SNAKE_CASE (RSL002) and
 interface names in PascalCase (RSL003). It also flags ambiguous `char` and
 scalar `byte` types (RSL005) and fields shared by a service's request and
-response (RSL010). RSL004 (missing documentation) and RSL006 (unbounded
-fields) are off by default. Enable rules in `[lint.rules]`, or per run with
+response (RSL010). RSL004 (missing documentation), RSL006 (unbounded fields) and
+RSL020 (interface file not listed in `CMakeLists.txt`, so never generated) are
+off by default. Enable rules in `[lint.rules]`, or per run with
 `--rules`, e.g. `--rules RSL004=warn --rules RSL001=off` (a bare `--rules RSL004`
 means `=warn`). `--rules` is repeatable and overrides configuration.
 
@@ -459,8 +460,8 @@ because it is part of the checkout.
 
 roschema ships [pre-commit](https://pre-commit.com/) hooks. Each runs on the
 whole repository: `roschema-check` on every commit, so a commit that only
-deletes an interface is checked too, and the others when an interface file is
-staged.
+deletes an interface is checked too, and the others when an interface file (or,
+for `roschema-lint`, a `CMakeLists.txt`) is staged.
 
 ```yaml
 # .pre-commit-config.yaml
@@ -510,7 +511,8 @@ roschema deliberately does **not**:
 - parse ROS 1 `.msg` (md5 semantics differ);
 - parse hand-written `.idl` beyond the MCAP-embedded subset;
 - provide any registry or server component;
-- parse `CMakeLists.txt` for discovery (directory convention + ament index only).
+- parse `CMakeLists.txt` for discovery (directory convention + ament index only);
+  RSL020 only searches its text for the discovered files.
 
 ## Relationship to REP-2011 and type hashes
 

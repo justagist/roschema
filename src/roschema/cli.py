@@ -37,7 +37,7 @@ from .discovery import (
 from .formatter import format_text
 from .freeze import build_lock
 from .ir import InterfaceFile
-from .loader import load_interfaces
+from .loader import load_cmake, load_interfaces
 from .mcap_fs import McapTypeFS
 from .parser import ParseError
 from .report import (
@@ -541,12 +541,14 @@ def lint(
         if not isinstance(res.vfs, RealFS):
             raise VfsError("lint target must be a directory or workspace")
         config = load_config(res.vfs.root, res.packages, config_path)
-        interfaces = load_interfaces(res.vfs, apply_exclude(res.packages, exclude or []))
+        packages = apply_exclude(res.packages, exclude or [])
+        interfaces = load_interfaces(res.vfs, packages)
+        cmake = load_cmake(res.vfs.root, packages)
     except (VfsError, ParseError, ConfigError) as exc:
         err_console.print(f"[red]error:[/red] {exc}")
         raise typer.Exit(code=2) from exc
 
-    findings = finalize_lint(lint_interfaces(interfaces), config, overrides)
+    findings = finalize_lint(lint_interfaces(interfaces, cmake=cmake), config, overrides)
     if fmt == "json":
         typer.echo(json.dumps(build_json(findings, advisories=False), indent=2))
     elif fmt == "github":

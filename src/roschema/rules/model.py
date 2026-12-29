@@ -154,6 +154,8 @@ class LintRule:
         rationale: Why it matters.
         default_severity: Severity when not overridden by config.
         check: Yields a :class:`LintHit` per violation in an interface.
+        check_cmake: Like ``check``, but also given the text of the package's
+            ``CMakeLists.txt``; not called for packages without one.
         example_flagged/example_preferred: Illustrative snippets for the docs.
     """
 
@@ -162,6 +164,7 @@ class LintRule:
     description: str
     rationale: str
     default_severity: Severity
-    check: Callable[[InterfaceFile], list[LintHit]]
+    check: Callable[[InterfaceFile], list[LintHit]] | None = None
+    check_cmake: Callable[[InterfaceFile, str], list[LintHit]] | None = None
     example_flagged: str = ""
     example_preferred: str = ""
