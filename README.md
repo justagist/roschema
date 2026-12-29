@@ -196,8 +196,9 @@ roschema fmt  [TARGET] [--check] [--exclude GLOB]
 field names in snake_case (RSL001), constants in UPPER_SNAKE_CASE (RSL002) and
 interface names in PascalCase (RSL003). It also flags ambiguous `char` and
 scalar `byte` types (RSL005) and fields shared by a service's request and
-response (RSL010). RSL004 (missing documentation) and RSL006 (unbounded
-fields) are off by default. Enable rules in `[lint.rules]`, or per run with
+response (RSL010). RSL004 (missing documentation), RSL006 (unbounded fields) and
+RSL020 (interface file not listed in `CMakeLists.txt`, so never generated) are
+off by default. Enable rules in `[lint.rules]`, or per run with
 `--rules`, e.g. `--rules RSL004=warn --rules RSL001=off` (a bare `--rules RSL004`
 means `=warn`). `--rules` is repeatable and overrides configuration.
 
@@ -298,7 +299,9 @@ Suppressed findings are counted in the summary but never fail the run.
 
 **Inline:** a trailing comment on the member line in the new version, e.g.
 `float64 theta  # roschema: ignore=RS003`. Separate several IDs with commas.
-This works for lint rules too.
+This works for lint rules too, except those about a whole file (RSL003, RSL020):
+turn the rule off in the package's `roschema.toml`, or skip the file with
+`--exclude`.
 
 **Allowlist:** an entry in `[check.allow]`, keyed by the finding's target:
 
@@ -372,7 +375,7 @@ of a step.
       "old": { "file": "my_msgs/msg/Pose.msg", "line": 1 },
       "new": { "file": "my_msgs/msg/Pose.msg", "line": 1 },
       "suppressed": false,
-      "help_uri": "https://github.com/justagist/roschema/blob/v0.6.0/docs/rules.md#rs003----field-type-changed"
+      "help_uri": "https://github.com/justagist/roschema/blob/v0.7.0/docs/rules.md#rs003----field-type-changed"
     }
   ],
   "summary": {
@@ -431,7 +434,7 @@ jobs:
       - uses: justagist/roschema/action@main
         with:
           against: origin/${{ github.base_ref }}
-          # version: "roschema==0.6.0"   # pin a release for reproducible results
+          # version: "roschema==0.7.0"   # pin a release for reproducible results
           # level: source
           # deep: "true"
           # warnings-as-errors: "true"
@@ -459,14 +462,14 @@ because it is part of the checkout.
 
 roschema ships [pre-commit](https://pre-commit.com/) hooks. Each runs on the
 whole repository: `roschema-check` on every commit, so a commit that only
-deletes an interface is checked too, and the others when an interface file is
-staged.
+deletes an interface is checked too, and the others when an interface file (or,
+for `roschema-lint`, a `CMakeLists.txt`) is staged.
 
 ```yaml
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/justagist/roschema
-    rev: v0.6.0
+    rev: v0.7.0
     hooks:
       - id: roschema-check   # staged changes against the last commit
       - id: roschema-lint
@@ -510,7 +513,8 @@ roschema deliberately does **not**:
 - parse ROS 1 `.msg` (md5 semantics differ);
 - parse hand-written `.idl` beyond the MCAP-embedded subset;
 - provide any registry or server component;
-- parse `CMakeLists.txt` for discovery (directory convention + ament index only).
+- parse `CMakeLists.txt` for discovery (directory convention + ament index only);
+  RSL020 only searches its text for the discovered files.
 
 ## Relationship to REP-2011 and type hashes
 

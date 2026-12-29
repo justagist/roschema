@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
 
 from _helpers import write_package
 from roschema.cli import app
+from roschema.cmake import listed_interfaces
 from roschema.config import Config, finalize_lint
 from roschema.parser import parse_text
 from roschema.rules import lint_interfaces
@@ -182,3 +184,105 @@ def test_rsl006_checks_string_elements_independently(field_type, unbounded):
         _lint(f"{field_type} names # doc\n"), Config(lint_rules={"RSL006": "error"})
     )
     assert [(f.rule, f.severity) for f in findings] == ([("RSL006", "error")] if unbounded else [])
+
+
+_CMAKE = "rosidl_generate_interfaces(${PROJECT_NAME}\n%s\n)\n"
+
+
+@pytest.mark.parametrize(
+    "cmake,flagged",
+    [
+        (_CMAKE % '"msg/A.msg" "msg/B.msg"', []),
+        (_CMAKE % "msg/A.msg\nmsg/B.msg", []),
+        ('set(files "msg/A.msg" "msg/B.msg")\n' + _CMAKE % "${files}", []),
+        (_CMAKE % '"msg/A.msg"', ["B"]),
+        (_CMAKE % '"msg/A.msg"\n# "msg/B.msg"', ["B"]),
+        (_CMAKE % '"msg/A.msg"\n#[[\n"msg/B.msg"\n]]', ["B"]),
+        (_CMAKE % '"msg/A.msg" "srv/B.srv" "msg/BB.msg" "other_msg/B.msg"', ["B"]),
+        (_CMAKE % '"msg/A.msg"' + "install(FILES msg/B.msg.in)\n", ["B"]),
+        (_CMAKE % '"${CMAKE_CURRENT_SOURCE_DIR}:msg/A.msg" "${PROJECT_SOURCE_DIR}/msg/B.msg"', []),
+        (_CMAKE % '"msg/A.msg;msg/B.msg"', []),
+        # File names are still visible when only their directory is computed.
+        ('foreach(f A.msg)\nlist(APPEND i "msg/${f}")\nendforeach()\n' + _CMAKE % "${i}", ["B"]),
+        ("set(dir msg)\n" + _CMAKE % '"${dir}/A.msg"', ["B"]),
+        ('add_definitions(-DX=\\"a\\")\n' + _CMAKE % 'msg/A.msg # "msg/B.msg"', ["B"]),
+        # A glob for something else.
+        ("file(GLOB tests test/*.cpp)\n" + _CMAKE % "msg/A.msg", ["B"]),
+        ('set(x "#") # "msg/A.msg"\n' + _CMAKE % '"msg/B.msg"', ["A"]),
+        ('message("#") ' + _CMAKE % '"msg/A.msg" "msg/B.msg"', []),
+        # Skipped: the file list cannot be read from the text.
+        ("file(GLOB files msg/*.msg)\n" + _CMAKE % "${files}", []),
+        (
+            "foreach(n A B)\nlist(APPEND files msg/${n}.msg)\nendforeach()\n" + _CMAKE % "${files}",
+            [],
+        ),
+        ("set(ext .msg)\n" + _CMAKE % '"msg/A${ext}"', []),
+        ("set(files A.msg B.msg)\nlist(TRANSFORM files PREPEND msg/)\n" + _CMAKE % "${files}", []),
+        ("set(names A)\nlist(TRANSFORM names APPEND .msg)\n" + _CMAKE % "${names}", []),
+        ("include(interfaces.cmake)\n", []),
+        ('message("call rosidl_generate_interfaces() yourself")\n', []),
+        (None, []),
+    ],
+)
+def test_rsl020_not_in_cmake(tmp_path, cmake, flagged):
+    pkg = write_package(tmp_path, "p", msgs={"A": "int32 a\n", "B": "int32 b\n"})
+    if cmake is not None:
+        (pkg / "CMakeLists.txt").write_text(cmake)
+    result = runner.invoke(
+        app, ["lint", str(tmp_path), "--rules", "RSL020=error", "--format", "json"]
+    )
+    assert result.exit_code == (1 if flagged else 0)
+    findings = json.loads(result.stdout)["findings"]
+    assert [(f["rule"], f["interface"]) for f in findings] == [
+        ("RSL020", f"p/msg/{name}") for name in flagged
+    ]
+
+
+def test_rsl020_off_by_default_and_reads_non_utf8_cmake(tmp_path):
+    pkg = write_package(tmp_path, "p", msgs={"A": "int32 a\n"})
+    (pkg / "CMakeLists.txt").write_bytes(b"# J\xfcrgen\nrosidl_generate_interfaces(p)\n")
+    assert runner.invoke(app, ["lint", str(tmp_path)]).exit_code == 0
+    assert runner.invoke(app, ["lint", str(tmp_path), "--rules", "RSL020=error"]).exit_code == 1
+
+
+def test_rsl020_uses_each_packages_own_cmake(tmp_path):
+    for name, listed in (("p", "msg/A.msg"), ("q", "msg/B.msg")):
+        pkg = write_package(tmp_path, name, msgs={"A": "int32 a\n"})
+        (pkg / "CMakeLists.txt").write_text(_CMAKE % listed)
+    result = runner.invoke(app, ["lint", str(tmp_path), "--rules", "RSL020", "--format", "json"])
+    assert [f["interface"] for f in json.loads(result.stdout)["findings"]] == ["q/msg/A"]
+
+
+def test_rsl020_reads_cmake_only_where_enabled(tmp_path, monkeypatch):
+    for name in ("p", "q"):
+        pkg = write_package(tmp_path, name, msgs={"A": "int32 a\n", "B": "int32 b\n"})
+        (pkg / "CMakeLists.txt").write_text(_CMAKE % f"# {name}")
+    parsed = []
+
+    def spy(text):
+        parsed.append(text)
+        return listed_interfaces(text)
+
+    monkeypatch.setattr("roschema.loader.listed_interfaces", spy)
+    runner.invoke(app, ["lint", str(tmp_path)])
+    assert parsed == []
+    (tmp_path / "q" / "roschema.toml").write_text('[lint.rules]\nRSL020 = "error"\n')
+    assert runner.invoke(app, ["lint", str(tmp_path)]).exit_code == 1
+    assert parsed == [_CMAKE % "# q"]  # once, not once per interface
+
+
+def test_rsl020_unreadable_cmake_is_a_tool_error(tmp_path, monkeypatch):
+    pkg = write_package(tmp_path, "p", msgs={"A": "int32 a\n"})
+    (pkg / "CMakeLists.txt").write_text(_CMAKE % "msg/A.msg")
+    read_text = Path.read_text
+
+    def deny(path, *args, **kwargs):
+        if path.name == "CMakeLists.txt":
+            raise PermissionError("denied")
+        return read_text(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", deny)
+    assert runner.invoke(app, ["lint", str(tmp_path)]).exit_code == 0
+    result = runner.invoke(app, ["lint", str(tmp_path), "--rules", "RSL020"])
+    assert result.exit_code == 2
+    assert "cannot read" in result.output
